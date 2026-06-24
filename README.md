@@ -33,7 +33,7 @@ npm run install-browser
 ### 3. 設定ファイルを作る
 
 ```bash
-cp config.example.json config.json
+Copy-Item config.example.json config.json
 ```
 
 `config.json` の `moodleUrl` を自分の Moodle dashboard URL に変えてください。
@@ -53,6 +53,8 @@ cp config.example.json config.json
 ```bash
 npm start
 ```
+
+起動時には、Chromium が開くことと通知時に音が鳴ることについて、ターミナルで 1 回確認が出ます。周囲に見られたくない画面や、突然鳴ると困る音がある環境では使わないでください。
 
 初回は Chromium が開くので、Moodle に手動ログインしてください。ログイン後、dashboard が表示された状態でそのまま待つと監視が始まります。
 
@@ -82,5 +84,7 @@ Moodle の dashboard には「最終アクセス」「オンラインユーザ�
 ## 注意
 
 - 1分ごとのリロードでも、学校・大学の Moodle 利用規約やサーバー負荷ポリシーに従ってください。
+- 起動時に Chromium が前面に出ます。作業中の画面共有や対面環境では注意してください。
+- 変化を検知すると、ターミナルベル音とブラウザ内アラート音、OS 通知音が鳴ることがあります。静かな場所では音量や通知設定に注意してください。
 - ログインID・パスワードは保存しません。Chromium の通常セッション情報だけを `.profile/` に保存します。
 - `.profile/` にはログイン済みセッションが残るので、共有PCでは使わないでください。

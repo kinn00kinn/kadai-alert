@@ -9,8 +9,8 @@
     "install-browser": "npx playwright install chromium"
   },
   "dependencies": {
-    "node-notifier": "latest",
-    "playwright": "latest"
+    "node-notifier": "10.0.1",
+    "playwright": "1.61.1"
   },
   "engines": {
     "node": ">=18"

@@ -1,6 +1,7 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import readline from 'node:readline/promises';
 import notifier from 'node-notifier';
 
 const APP_NAME = 'kadai-alert';
@@ -8,6 +9,19 @@ const ROOT = process.cwd();
 const CONFIG_PATH = path.join(ROOT, 'config.json');
 const PROFILE_DIR = path.join(ROOT, '.profile');
 const SNAPSHOT_PATH = path.join(ROOT, '.last-snapshot.txt');
+const DEFAULT_CONFIG = {
+  intervalSeconds: 60,
+  watchSelector: 'body',
+  ignorePatterns: [],
+  stableLoadWaitMs: 3000,
+  alarm: {
+    repeatBeeps: 5,
+    beepIntervalMs: 650,
+    desktopNotification: true,
+    browserAudio: true
+  },
+  changedSnapshotFile: 'last-change.txt'
+};
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
@@ -26,9 +40,67 @@ async function fileExists(filePath) {
   }
 }
 
+function normalizePositiveInteger(value, fallback, minimum) {
+  const normalized = Number.parseInt(value, 10);
+  if (!Number.isFinite(normalized) || normalized < minimum) {
+    return fallback;
+  }
+  return normalized;
+}
+
+function normalizeConfig(config) {
+  const merged = {
+    ...DEFAULT_CONFIG,
+    ...config,
+    alarm: {
+      ...DEFAULT_CONFIG.alarm,
+      ...(config.alarm ?? {})
+    }
+  };
+
+  return {
+    ...merged,
+    intervalSeconds: normalizePositiveInteger(
+      merged.intervalSeconds,
+      DEFAULT_CONFIG.intervalSeconds,
+      5
+    ),
+    stableLoadWaitMs: normalizePositiveInteger(
+      merged.stableLoadWaitMs,
+      DEFAULT_CONFIG.stableLoadWaitMs,
+      0
+    ),
+    watchSelector: typeof merged.watchSelector === 'string' && merged.watchSelector.trim()
+      ? merged.watchSelector.trim()
+      : DEFAULT_CONFIG.watchSelector,
+    ignorePatterns: Array.isArray(merged.ignorePatterns)
+      ? merged.ignorePatterns.filter(pattern => typeof pattern === 'string')
+      : DEFAULT_CONFIG.ignorePatterns,
+    changedSnapshotFile:
+      typeof merged.changedSnapshotFile === 'string' && merged.changedSnapshotFile.trim()
+        ? merged.changedSnapshotFile.trim()
+        : DEFAULT_CONFIG.changedSnapshotFile,
+    alarm: {
+      ...merged.alarm,
+      repeatBeeps: normalizePositiveInteger(
+        merged.alarm.repeatBeeps,
+        DEFAULT_CONFIG.alarm.repeatBeeps,
+        1
+      ),
+      beepIntervalMs: normalizePositiveInteger(
+        merged.alarm.beepIntervalMs,
+        DEFAULT_CONFIG.alarm.beepIntervalMs,
+        50
+      ),
+      desktopNotification: Boolean(merged.alarm.desktopNotification),
+      browserAudio: Boolean(merged.alarm.browserAudio)
+    }
+  };
+}
+
 async function loadConfig() {
   if (!(await fileExists(CONFIG_PATH))) {
-    throw new Error('config.json がありません。まず `cp config.example.json config.json` して moodleUrl を設定してください。');
+    throw new Error('config.json がありません。config.example.json をコピーして moodleUrl を設定してください。');
   }
 
   const raw = await fs.readFile(CONFIG_PATH, 'utf8');
@@ -38,27 +110,7 @@ async function loadConfig() {
     throw new Error('config.json の moodleUrl を自分の Moodle dashboard URL に変更してください。');
   }
 
-  return {
-    intervalSeconds: 60,
-    watchSelector: 'body',
-    ignorePatterns: [],
-    stableLoadWaitMs: 3000,
-    alarm: {
-      repeatBeeps: 5,
-      beepIntervalMs: 650,
-      desktopNotification: true,
-      browserAudio: true
-    },
-    changedSnapshotFile: 'last-change.txt',
-    ...config,
-    alarm: {
-      repeatBeeps: 5,
-      beepIntervalMs: 650,
-      desktopNotification: true,
-      browserAudio: true,
-      ...(config.alarm ?? {})
-    }
-  };
+  return normalizeConfig(config);
 }
 
 function normalizeText(text, ignorePatterns = []) {
@@ -109,12 +161,49 @@ function simpleDiff(before, after, limit = 80) {
 async function desktopNotify(title, message) {
   // Failure is non-fatal. Terminal/browser alarm still runs.
   return new Promise(resolve => {
-    try {
-      notifier.notify({ title, message, sound: true, wait: false }, () => resolve());
-    } catch {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
       resolve();
+    };
+    const timeoutId = setTimeout(finish, 1500);
+
+    try {
+      notifier.notify({ title, message, sound: true, wait: false }, finish);
+    } catch {
+      finish();
     }
   });
+}
+
+async function confirmStartup() {
+  const warningLines = [
+    `${APP_NAME} は起動時に Chromium を開きます。`,
+    '変化を検知すると、ターミナルベル音やブラウザ内アラート音、OS 通知音が鳴ることがあります。'
+  ];
+
+  console.log(warningLines.join('\n'));
+
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    console.warn(`[${now()}] 対話入力が使えないため、確認を省略して続行します。`);
+    return;
+  }
+
+  const rl = readline.createInterface({
+    input: process.stdin,
+    output: process.stdout
+  });
+
+  try {
+    const answer = await rl.question('続行しますか？ [y/N] ');
+    if (!/^y(es)?$/i.test(answer.trim())) {
+      throw new Error('起動をキャンセルしました。');
+    }
+  } finally {
+    rl.close();
+  }
 }
 
 async function terminalBeep(count, intervalMs) {
@@ -203,6 +292,8 @@ async function main() {
   const config = await loadConfig();
   const changedSnapshotPath = path.resolve(ROOT, config.changedSnapshotFile || 'last-change.txt');
 
+  await confirmStartup();
+
   const context = await chromium.launchPersistentContext(PROFILE_DIR, {
     headless: false,
     channel: undefined,
@@ -264,6 +355,6 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error(error);
+  console.error(`[${now()}] ${APP_NAME} の起動に失敗: ${error.message}`);
   process.exit(1);
 });
