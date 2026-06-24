@@ -1,4 +1,4 @@
-# Moodle Dashboard Watcher
+# kadai-alert
 
 Moodle の dashboard を Chromium で開きっぱなしにし、指定秒数ごとにリロードして、表示テキストに変化があったらアラームを出す簡易監視ツールです。
 
@@ -10,7 +10,7 @@ Moodle の dashboard を Chromium で開きっぱなしにし、指定秒数ご�
 - 指定した領域の表示テキストを前回スナップショットと比較
 - 変化があったら以下で通知
   - ターミナルのベル音
-  - Chromium 内の Web Audio ビープ音
+  - Chromium 内の Web Audio アラート音
   - OS のデスクトップ通知 macOS / Windows / Linux 可能な範囲
   - `last-change.txt` に差分保存
 

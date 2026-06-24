@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import notifier from 'node-notifier';
 
+const APP_NAME = 'kadai-alert';
 const ROOT = process.cwd();
 const CONFIG_PATH = path.join(ROOT, 'config.json');
 const PROFILE_DIR = path.join(ROOT, '.profile');
@@ -116,22 +117,45 @@ async function desktopNotify(title, message) {
   });
 }
 
+async function terminalBeep(count, intervalMs) {
+  for (let i = 0; i < count; i++) {
+    process.stdout.write('\x07');
+    await sleep(intervalMs);
+  }
+}
+
 async function browserBeep(page, count, intervalMs) {
   await page.evaluate(async ({ count, intervalMs }) => {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) return;
 
     const ctx = new AudioContextClass();
+    const pattern = [
+      { freq: 740, durationMs: 140, gain: 0.06, type: 'triangle' },
+      { freq: 988, durationMs: 180, gain: 0.08, type: 'triangle' },
+      { freq: 1318, durationMs: 260, gain: 0.12, type: 'sine' }
+    ];
+
     for (let i = 0; i < count; i++) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = 880;
-      gain.gain.value = 0.2;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.28);
+      for (const note of pattern) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const startAt = ctx.currentTime;
+        const endAt = startAt + note.durationMs / 1000;
+
+        osc.type = note.type;
+        osc.frequency.setValueAtTime(note.freq, startAt);
+        gain.gain.setValueAtTime(0.0001, startAt);
+        gain.gain.exponentialRampToValueAtTime(note.gain, startAt + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, endAt);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(startAt);
+        osc.stop(endAt);
+        await new Promise(resolve => setTimeout(resolve, note.durationMs + 35));
+      }
+
       await new Promise(resolve => setTimeout(resolve, intervalMs));
     }
     await ctx.close();
@@ -142,26 +166,27 @@ async function alertChange(page, config, diffText) {
   const count = Number(config.alarm.repeatBeeps ?? 5);
   const intervalMs = Number(config.alarm.beepIntervalMs ?? 650);
 
-  console.log('\n🚨 Moodle dashboard に変化あり！');
+  console.log(`\n🚨 ${APP_NAME}: Moodle dashboard に変化あり`);
   console.log(diffText);
   console.log('');
 
-  for (let i = 0; i < count; i++) {
-    process.stdout.write('\x07');
-    await sleep(intervalMs);
-  }
+  const tasks = [terminalBeep(count, intervalMs)];
 
   if (config.alarm.desktopNotification) {
-    await desktopNotify('Moodle dashboard に変化あり', '抜き打ちテスト/新規通知の可能性があります。Chromiumを確認してください。');
+    tasks.push(
+      desktopNotify(`${APP_NAME}: 変化を検出`, '抜き打ちテストや新着通知の可能性があります。Chromiumを確認してください。')
+    );
   }
 
   if (config.alarm.browserAudio) {
-    try {
-      await browserBeep(page, count, intervalMs);
-    } catch (error) {
-      console.warn(`[${now()}] ブラウザ音の再生に失敗: ${error.message}`);
-    }
+    tasks.push(
+      browserBeep(page, count, intervalMs).catch(error => {
+        console.warn(`[${now()}] ブラウザ音の再生に失敗: ${error.message}`);
+      })
+    );
   }
+
+  await Promise.all(tasks);
 }
 
 async function getWatchedText(page, config) {
@@ -188,7 +213,7 @@ async function main() {
   const page = context.pages()[0] ?? await context.newPage();
   page.setDefaultTimeout(30_000);
 
-  console.log(`[${now()}] Moodle dashboard を開きます: ${config.moodleUrl}`);
+  console.log(`[${now()}] ${APP_NAME} が Moodle dashboard を開きます: ${config.moodleUrl}`);
   await page.goto(config.moodleUrl, { waitUntil: 'domcontentloaded' });
 
   console.log('初回はChromium上でMoodleに手動ログインしてください。');
