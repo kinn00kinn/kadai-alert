@@ -1,0 +1,20 @@
+{
+  "moodleUrl": "https://YOUR-MOODLE-SITE.example.com/my/",
+  "intervalSeconds": 60,
+  "watchSelector": "body",
+  "ignorePatterns": [
+    "\\b\\d{1,2}:\\d{2}(:\\d{2})?\\b",
+    "最終アクセス[^\\n]*",
+    "Last access[^\\n]*",
+    "Online users[^\\n]*",
+    "オンラインユーザ[^\\n]*"
+  ],
+  "stableLoadWaitMs": 3000,
+  "alarm": {
+    "repeatBeeps": 5,
+    "beepIntervalMs": 650,
+    "desktopNotification": true,
+    "browserAudio": true
+  },
+  "changedSnapshotFile": "last-change.txt"
+}

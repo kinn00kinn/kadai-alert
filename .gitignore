@@ -1,0 +1,5 @@
+node_modules/
+.profile/
+config.json
+.last-snapshot.txt
+last-change.txt
