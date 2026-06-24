@@ -23,7 +23,7 @@ Node.js 18 以上が必要です。
 ### 2. 依存関係を入れる
 
 ```bash
-cd moodle-dashboard-watcher
+cd kadai-alert
 npm install
 npm run install-browser
 ```

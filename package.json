@@ -1,5 +1,5 @@
 {
-  "name": "moodle-dashboard-watcher",
+  "name": "kadai-alert",
   "version": "1.0.0",
   "private": true,
   "description": "Reload Moodle dashboard every minute with Chromium and alert when visible text changes.",
