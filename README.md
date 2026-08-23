@@ -2,6 +2,8 @@
 
 Moodleの抜き打ちテスト検知！
 
+**Project page:** https://kinn-kinn.com/projects/kadai-alert/
+
 Moodle の dashboard を Chromium で開きっぱなしにし、指定秒数ごとにリロードして、表示テキストに変化があったらアラームを出す簡易監視ツールです。
 
 ## できること
